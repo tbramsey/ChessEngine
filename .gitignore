@@ -1,0 +1,5 @@
+# Ignore compiled executable
+.stockfish/
+
+# Ignore Visual Studio database folder
+.vs/

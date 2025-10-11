@@ -1,0 +1,605 @@
+def generate_training_data(num_games):
+    """Play AI vs AI games and collect training data."""
+    X_train = []
+    y_train = []
+
+    for _ in range(num_games):
+        game = Game()  # Create a new game instance
+        pieces = game.new_game()  # Start with initial position
+        color = game.WHITE  # White moves first
+        legal_moves = get_legal_moves(color, pieces)
+
+        while len(legal_moves) > 0:
+        #for _ in range(1):
+            pieces = game.pieces
+            legal_moves = get_legal_moves(color, pieces)
+            print("Legal moves for", color, ":", legal_moves)
+
+            if not legal_moves:
+                break  # Skip if no legal moves available
+
+            # Score all moves and pick the best one
+            move_scores = {}
+            for move in legal_moves:
+                score = get_score_after_move(game, pieces, move, color)
+                #print("Score for move", move, ":", score)
+                if score is None:
+                    print(f"Warning: Score is None for move {move}")  # Debugging
+                    continue
+                move_scores[move] = score
+
+            if not move_scores:  
+                print(f"Error: No valid moves for {color}")  
+                break  # Skip turn if no valid moves
+
+            best_move = max(move_scores, key=move_scores.get)
+
+            # Convert move to index (0-4095) and store data
+            move_index = encode_move(best_move)
+            X_train.append(game.get_state())
+            y_train.append(move_index)
+
+            # Make the move
+            game.move_piece(best_move, pieces)
+            print("Best move:", best_move)
+            print("New state:", game.get_state())
+
+            # Switch turns
+            color = game.BLACK if color == game.WHITE else game.WHITE
+
+    # Convert lists to numpy arrays
+    X_train = np.array(X_train)
+    y_train = keras.utils.to_categorical(y_train, num_classes=4096)  # One-hot encoding
+
+    return X_train, y_train
+
+
+def encode_move(move):
+    """Convert a move into a number between 0-4095."""
+    from_square = move // 100
+    to_square = move % 100
+    return (from_square * 64) + to_square  # Unique index
+
+
+
+def train_loop():
+    # Define the model
+    model = keras.Sequential([
+        keras.layers.Conv2D(64, (3, 3), activation='relu', input_shape=(8, 8, 12)),  # 12 channels for piece types
+        keras.layers.Flatten(),
+        keras.layers.Dense(128, activation='relu'),
+        keras.layers.Dense(4096, activation='softmax')  # 64x64 possible moves
+    ])
+
+    model.compile(optimizer='adam', loss='categorical_crossentropy', metrics=['accuracy'])
+
+    # Example input (random board state)
+    X_train = np.random.rand(1000, 8, 8, 12)  # 1000 training samples
+    y_train = keras.utils.to_categorical(np.random.randint(0, 4096, 1000), num_classes=4096)  # Random moves
+
+    # Train the model
+    model.fit(X_train, y_train, epochs=10, batch_size=32)
+
+    # Example move prediction
+    board_state = np.random.rand(1, 8, 8, 12)
+    predicted_move = np.argmax(model.predict(board_state))
+
+    # Convert the move index to "0104" format
+    from_square = predicted_move // 64
+    to_square = predicted_move % 64
+    move_str = f"{from_square // 8}{from_square % 8}{to_square // 8}{to_square % 8}"
+
+    print("Predicted move:", move_str)
+
+
+def train_chess_ai():
+    """Train a new AI model for chess move prediction."""
+    
+    # Define the model
+    model = keras.Sequential([
+        keras.layers.Conv2D(64, (3, 3), activation='relu', input_shape=(8, 8, 12)),  # 12 channels for piece types
+        keras.layers.Flatten(),
+        keras.layers.Dense(128, activation='relu'),
+        keras.layers.Dense(4096, activation='softmax')  # 64x64 possible moves
+    ])
+
+    model.compile(optimizer='adam', loss='categorical_crossentropy', metrics=['accuracy'])
+
+    # Generate training data (Replace this with real data if available)
+    X_train = np.random.rand(50000, 8, 8, 12)  # 50,000 random board states
+    y_train = keras.utils.to_categorical(np.random.randint(0, 4096, 50000), num_classes=4096)  # Random moves
+
+    # Train the model
+    model.fit(X_train, y_train, epochs=20, batch_size=64)
+
+    # Save the trained model
+    model.save("chess_ai_model.h5")
+    print("Model training complete. Saved as 'chess_ai_model.h5'.")
+
+
+def get_score(self, color, pieces):
+    for piece in pieces:
+        if piece.color == color:
+            if piece.piece_type == 0:
+                self.score += 1
+            elif piece.piece_type == 1:
+                self.score += 5
+            elif piece.piece_type == 2:
+                self.score += 3
+            elif piece.piece_type == 3:
+                self.score += 3
+            elif piece.piece_type == 4:
+                self.score += 9
+            elif piece.piece_type == 5:
+                self.score += 100
+        if piece.color != color:
+            if piece.piece_type == 0:
+                self.score -= 1
+            elif piece.piece_type == 1:
+                self.score -= 5
+            elif piece.piece_type == 2:
+                self.score -= 3
+            elif piece.piece_type == 3:
+                self.score -= 3
+            elif piece.piece_type == 4:
+                self.score -= 9
+            elif piece.piece_type == 5:
+                self.score -= 100
+
+
+def get_score_after_move(game, pieces, move, color):
+    # Create a new game instance (instead of deepcopy)
+    cloned_game = ClonedGame()  
+    cloned_pieces = [Piece(p.x, p.y, p.color, p.piece_type) for p in pieces]  
+
+    # Copy the board state
+    #print("cloned pieces", game.get_state(pieces))
+    cloned_game.set_state(game.get_state())  
+
+    # Move piece in the cloned game
+    #print("cloned state before", cloned_game.get_state())
+    cloned_game.move_piece(move)  
+    #print("cloned state after", cloned_game.get_state())
+    # Evaluate the score after the move
+    score = get_score(cloned_game, color, cloned_pieces)  
+
+    return score if score is not None else 0  # Default score to prevent NoneType errors
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+    def is_checkmate(self):
+        if not self.in_check():
+            return False  # Not in check, so not checkmate
+
+        # Try every move for every piece of the player
+        for piece in self.pieces:
+            if piece.color == self.current_color:
+                legal_moves = self.get_legal_moves()
+                for move in legal_moves:
+                    # Make a deep copy of the board
+                    #new_pieces = copy.deepcopy(pieces)
+                    cloned_game = ClonedGame()  
+                    new_pieces = [Piece(p.x, p.y, p.color, p.piece_type) for p in self.pieces]  
+                    cloned_game.set_state(self.get_state())  
+                    
+                    # Simulate the move
+                    moved_piece = None
+                    for p in new_pieces:
+                        if p.square == piece.square:
+                            moved_piece = p
+                            break
+                    if moved_piece is None:
+                        continue
+                    moved_piece.square = move  # Move the piece
+
+                    # Remove any captured piece
+                    new_pieces = [p for p in new_pieces if p.square != move or p.color == moved_piece.color]
+
+                    # After the move, are we still in check?
+                    if not self.in_check():
+                        return False  # Found a move that saves the king
+        print("Checkmate!")
+        return True  # No moves save the king => checkmate
+
+
+
+
+
+
+
+
+class ClonedGame:
+    ROWS = 8
+    COLS = 8
+    WHITE = (238, 238, 210)
+    BLACK = (118, 150, 86)
+    score = 0
+
+    def __init__(self):
+        self.pieces = []
+
+    def get_state(self):
+        return self.pieces
+
+    def set_state(self, state):
+        self.pieces = state
+
+    def move_piece(self, move_str):
+        """Move a piece in the state array based on a move string like '1121' (a1 to a2)."""
+        move_str = str(move_str).strip()
+
+        if len(move_str) != 4:
+            print(f"Error: Invalid move format {move_str}")
+            return
+
+        try:
+            from_x, from_y = int(move_str[0]), int(move_str[1])  
+            to_x, to_y = int(move_str[2]), int(move_str[3])
+        except ValueError:
+            print(f"Error: Invalid numeric move format: {move_str}")
+            return
+
+        # Convert (x, y) chess notation to list index
+        from_index = (8 - from_y) * self.COLS + (from_x - 1)
+        to_index = (8 - to_y) * self.COLS + (to_x - 1)
+
+        #print(f"Moving piece from index {from_index} to {to_index}")
+
+        # Validate that we are moving an actual piece
+        if self.pieces[from_index] == -1:
+            print(f"Error: No piece at {from_index} to move")
+            return
+
+        # Move the piece
+        self.pieces[to_index] = self.pieces[from_index]  # Move the piece to new location
+        self.pieces[from_index] = -1  # Empty the original square
+        
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+class ClonedGame:
+    WHITE = 0
+    BLACK = 1
+    pieces = []
+    my_pieces = []
+    opp_pieces = []
+    WIDTH, HEIGHT = 600, 600
+    ROWS, COLS = 8, 8
+    SQUARE_SIZE = WIDTH // COLS
+
+    def __init__(self, pieces, current_color):
+        self.pieces = [p.copy() for p in pieces]
+        self.current_color = current_color
+        self.my_pieces = [piece.square for piece in self.pieces if piece.color == self.current_color]
+        self.opp_pieces = [piece.square for piece in self.pieces if piece.color != self.current_color]
+
+    def move_piece(self, move_str):
+        move_str = str(move_str).strip()
+
+        if len(move_str) < 4:
+            print(f"Error: move_str is too short: {move_str}")
+            return
+
+        # Handle AI move format: e.g., "1222" = from 12 → 22
+        if move_str.isdigit():
+            try:
+                from_square = int(move_str[:2])
+                to_square = int(move_str[2:])
+
+                from_file = from_square // 10
+                from_rank = from_square % 10
+                to_file = to_square // 10
+                to_rank = to_square % 10
+
+                from_x = from_file - 1  # file a=1 → x=0
+                from_y = 8 - from_rank  # rank 1 → y=7, rank 8 → y=0
+                to_x = to_file - 1
+                to_y = 8 - to_rank
+            except ValueError:
+                print(f"Error: Invalid numeric move format: {move_str}")
+                return
+        else:
+            # Handle standard notation like "e2e4"
+            column_mapping = {'a': 0, 'b': 1, 'c': 2, 'd': 3,
+                            'e': 4, 'f': 5, 'g': 6, 'h': 7}
+            if move_str[0] not in column_mapping or move_str[2] not in column_mapping:
+                print(f"Error: Invalid chess notation move: {move_str}")
+                return
+            try:
+                from_x = column_mapping[move_str[0]]
+                from_y = 8 - int(move_str[1])
+                to_x = column_mapping[move_str[2]]
+                to_y = 8 - int(move_str[3])
+            except ValueError:
+                print(f"Error: Invalid move format: {move_str}")
+                return
+
+        # Handle captures
+        for piece in self.pieces:
+            if (piece.x // self.SQUARE_SIZE == to_x and piece.y // self.SQUARE_SIZE == to_y):
+                print(f"Removing {piece.piece_type} at {to_x}, {to_y}")
+                self.pieces.remove(piece)
+                break
+
+        promoted = None
+        # Move the piece
+        for piece in self.pieces:
+            if (piece.x // self.SQUARE_SIZE == from_x and piece.y // self.SQUARE_SIZE == from_y):
+                piece.update_position(to_x * self.SQUARE_SIZE, to_y * self.SQUARE_SIZE, piece.color, piece.piece_type)
+                piece.square = (to_x + 1) * 10 + (8 - to_y)  # Update square in 11–88 format
+                piece.hasMoved = True
+                if piece.piece_type == 0:
+                    row = to_y
+                    if (row == 0) or (row == 7):
+                        x = to_x
+                        y = to_y
+                        color = piece.color
+                        promoted = Piece(x, y, color, 4)  # Promote to Queen
+                    
+                break
+        
+        if promoted is not None:
+            self.pieces.remove(piece)
+            self.pieces.append(promoted)
+            print(f"Promoted {piece.piece_type} to Queen at {to_x}, {to_y}")
+        
+
+    def in_check(self):
+        king_square = None
+
+        # Find current player's king
+        for piece in self.pieces:
+            if piece.color == self.current_color and piece.piece_type == 5:
+                king_square = piece.square
+                break
+
+        if king_square is None:
+            return False
+
+
+        # See if any opponent can attack it
+        for piece in self.pieces:
+            if piece.color != self.current_color:
+                if piece.piece_type == 0:
+                    moves = self.get_pawn_moves(piece)
+                elif piece.piece_type == 1:
+                    moves = self.get_rook_moves(piece)
+                elif piece.piece_type == 2:
+                    moves = self.get_knight_moves(piece)
+                elif piece.piece_type == 3:
+                    moves = self.get_bishop_moves(piece)
+                elif piece.piece_type == 4:
+                    moves = self.get_queen_moves(piece)
+                elif piece.piece_type == 5:
+                    moves = self.get_king_moves(piece)
+                else:
+                    continue
+
+                for move in moves:
+                    to_square = move % 100
+                    if to_square == king_square:
+                        return True
+
+        return False
+
+    def get_pawn_moves(self, piece):
+        valid = []
+        my_pieces = self.my_pieces
+        opp_pieces = self.opp_pieces
+        sq = piece.square
+        file = sq // 10  # file a=1 to h=8
+
+        if self.current_color == self.WHITE:
+            # Forward move
+            if sq + 1 not in my_pieces and sq + 1 not in opp_pieces:
+                valid.append(sq * 100 + sq + 1)
+                if not piece.hasMoved and sq + 2 not in my_pieces and sq + 2 not in opp_pieces:
+                    valid.append(sq * 100 + sq + 2)
+            # Captures
+            if file > 1 and (sq - 9) in opp_pieces:  # capture to the left
+                valid.append(sq * 100 + sq - 9)
+            if file < 8 and (sq + 11) in opp_pieces:  # capture to the right
+                valid.append(sq * 100 + sq + 11)
+
+        elif self.current_color == self.BLACK:
+            # Forward move
+            if sq - 1 not in my_pieces and sq - 1 not in opp_pieces:
+                valid.append(sq * 100 + sq - 1)
+                if not piece.hasMoved and sq - 2 not in my_pieces and sq - 2 not in opp_pieces:
+                    valid.append(sq * 100 + sq - 2)
+            # Captures
+            if file > 1 and (sq - 11) in opp_pieces:  # capture to the left
+                valid.append(sq * 100 + sq - 11)
+            if file < 8 and (sq + 9) in opp_pieces:  # capture to the right
+                valid.append(sq * 100 + sq + 9)
+
+        return valid
+
+    def get_rook_moves(self, piece):
+        valid = []
+        col, row = piece.square // 10, piece.square % 10
+        my_pieces = self.my_pieces
+        opp_pieces = self.opp_pieces
+
+        # Move Right
+        for x in range(col, 9):
+            target_square = x * 10 + row
+            if target_square in my_pieces:
+                break
+            valid.append(piece.square * 100 + target_square)
+            if target_square in opp_pieces:
+                break
+
+        # Move Left
+        for x in range(col, 0, -1):
+            target_square = x * 10 + row
+            if target_square in my_pieces:
+                break
+            valid.append(piece.square * 100 + target_square)
+            if target_square in opp_pieces:
+                break
+
+        # Move Down
+        for y in range(row, 0, -1):
+            target_square = col * 10 + y
+            if target_square in my_pieces:
+                break
+            valid.append(piece.square * 100 + target_square)
+            if target_square in opp_pieces:
+                break
+
+        # Move Up
+        for y in range(row, 9):
+            target_square = col * 10 + y
+            if target_square in my_pieces:
+                break
+            valid.append(piece.square * 100 + target_square)
+            if target_square in opp_pieces:
+                break
+
+        return valid
+                        
+    def get_bishop_moves(self, piece):
+        valid = []
+        col, row = piece.square // 10, piece.square % 10  # Extract integer position
+        my_pieces = self.my_pieces
+        opp_pieces = self.opp_pieces
+
+        directions = [(-1, -1), (1, -1), (-1, 1), (1, 1)]  # Diagonal directions
+
+        for dx, dy in directions:
+            x, y = col, row
+            while True:
+                x += dx
+                y += dy
+                
+                if x < 1 or x > 8 or y < 1 or y > 8:
+                    break
+                
+                target_square = self.convert(x, y)
+
+                if target_square in my_pieces:  # Blocked by own piece
+                    break
+
+                valid.append(piece.square * 100 + target_square)
+
+                if target_square in opp_pieces:  # Capturing opponent piece
+                    break  # Stop after capturing
+
+        return valid
+    
+    def get_knight_moves(self, piece): 
+        valid = [] 
+        knight_moves = [21, 19, 12, 8, -21, -19, -12, -8] 
+        my_pieces = self.my_pieces 
+
+        for move in knight_moves: 
+            target_square = piece.square + move 
+            col, row = target_square // 10, target_square % 10 
+
+            if 1 <= col <= 8 and 1 <= row <= 8 and target_square not in my_pieces: 
+                valid.append(piece.square * 100 + target_square) 
+
+        return valid
+
+    def get_queen_moves(self, piece):
+        return self.get_rook_moves(piece) + self.get_bishop_moves(piece)
+
+    def get_king_moves(self, piece):
+        valid = []
+        col, row = piece.square // 10, piece.square % 10  # Extract position
+        my_pieces = self.my_pieces
+
+        king_directions = [(-1, -1), (0, -1), (1, -1), (-1, 0), (1, 0), (-1, 1), (0, 1), (1, 1)]
+
+        for dx, dy in king_directions:
+            x, y = col + dx, row + dy
+            
+            if 1 <= x <= 8 and 1 <= y <= 8:  # Correct boundary check
+                target_square = x * 10 + y  # Convert back to board notation
+                
+                if target_square in my_pieces:  # Blocked by own piece
+                    continue  # Skip this move, but check others
+                
+                valid.append(piece.square * 100 + target_square)  # Add move'
+
+                
+        return valid
+    
+    def convert(self, col, row):
+        return col * 10 + row
+
+    def convert_to_col_row(self, coord):
+        if 1 <= coord <= 64:
+            col = (coord - 1) % 8 
+            row = (coord - 1) // 8
+            return (col, row)
+        else:
+            raise ValueError("Coordinate must be between 1 and 64.")
